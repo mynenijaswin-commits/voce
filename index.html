@@ -1,0 +1,543 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>VoiceLink</title>
+
+<script src="https://unpkg.com/peerjs@1.5.2/dist/peerjs.min.js"></script>
+
+<style>
+
+body{
+margin:0;
+font-family:Segoe UI,sans-serif;
+background:#0f172a;
+color:white;
+padding:20px;
+}
+
+.container{
+max-width:900px;
+margin:auto;
+}
+
+h1{
+text-align:center;
+}
+
+.idbox{
+background:#111827;
+padding:15px;
+border-radius:12px;
+text-align:center;
+font-size:24px;
+font-weight:bold;
+margin-bottom:15px;
+}
+
+.panel{
+display:grid;
+gap:10px;
+}
+
+input{
+padding:12px;
+border:none;
+border-radius:10px;
+background:#1e293b;
+color:white;
+}
+
+button{
+padding:12px;
+border:none;
+border-radius:10px;
+cursor:pointer;
+font-weight:bold;
+}
+
+.blue{background:#2563eb;color:white;}
+.green{background:#16a34a;color:white;}
+.red{background:#dc2626;color:white;}
+.gray{background:#475569;color:white;}
+
+.videos{
+display:grid;
+grid-template-columns:1fr 1fr;
+gap:15px;
+margin-top:20px;
+}
+
+video{
+width:100%;
+background:black;
+border-radius:15px;
+aspect-ratio:16/9;
+object-fit:cover;
+}
+
+.contact{
+background:#1e293b;
+padding:10px;
+margin-top:10px;
+border-radius:10px;
+}
+
+.status{
+margin:15px 0;
+padding:15px;
+background:#1e293b;
+border-radius:12px;
+text-align:center;
+}
+
+</style>
+</head>
+
+<body>
+
+<div class="container">
+
+<h1>📹 VoiceLink</h1>
+
+<div class="idbox" id="myId">
+Loading...
+</div>
+
+<div class="panel">
+
+<button class="gray" onclick="copyID()">
+Copy My ID
+</button>
+
+<button class="gray" onclick="changeID()">
+Generate New ID
+</button>
+
+<input id="peerId" placeholder="Friend ID">
+
+<button class="blue" onclick="callUser()">
+📞 Call
+</button>
+
+<input id="contactName" placeholder="Contact Name">
+
+<button class="green" onclick="saveContact()">
+Save Contact
+</button>
+
+<button class="green" onclick="toggleMute()">
+Mute / Unmute
+</button>
+
+<button class="green" onclick="toggleCamera()">
+Camera On / Off
+</button>
+
+<button class="red" onclick="hangUp()">
+Hang Up
+</button>
+
+</div>
+
+<div class="status" id="status">
+Starting...
+</div>
+
+<h2>Contacts</h2>
+
+<div id="contacts"></div>
+
+<div class="videos">
+
+<video
+id="localVideo"
+autoplay
+playsinline
+muted>
+</video>
+
+<video
+id="remoteVideo"
+autoplay
+playsinline>
+</video>
+
+</div>
+
+</div>
+
+<script>
+
+Notification.requestPermission();
+
+let peer;
+let currentCall;
+let localStream;
+
+let muted=false;
+let cameraOn=true;
+
+const statusBox =
+document.getElementById("status");
+
+function generateID(){
+
+const chars =
+"abcdefghijklmnopqrstuvwxyz0123456789";
+
+let id="";
+
+for(let i=0;i<6;i++){
+
+id += chars[
+Math.floor(
+Math.random()*chars.length
+)];
+
+}
+
+return id;
+
+}
+
+let myId =
+localStorage.getItem(
+"voicelink-id"
+);
+
+if(!myId){
+
+myId = generateID();
+
+localStorage.setItem(
+"voicelink-id",
+myId
+);
+
+}
+
+document
+.getElementById("myId")
+.innerText =
+"ID: " + myId;
+
+async function init(){
+
+try{
+
+localStream =
+await navigator.mediaDevices
+.getUserMedia({
+video:true,
+audio:true
+});
+
+document
+.getElementById("localVideo")
+.srcObject=localStream;
+
+peer = new Peer(myId);
+
+peer.on("open",()=>{
+
+statusBox.innerText =
+"Ready";
+
+});
+
+peer.on("call", call=>{
+
+currentCall=call;
+
+if(
+Notification.permission==="granted"
+){
+
+new Notification(
+"VoiceLink",
+{
+body:"Incoming Call"
+}
+);
+
+}
+
+const accept =
+confirm(
+"Incoming call. Accept?"
+);
+
+if(!accept){
+
+call.close();
+
+statusBox.innerText =
+"Declined";
+
+return;
+
+}
+
+call.answer(localStream);
+
+statusBox.innerText =
+"Connected";
+
+call.on("stream",
+stream=>{
+
+document
+.getElementById(
+"remoteVideo"
+)
+.srcObject=stream;
+
+});
+
+});
+
+}catch(err){
+
+statusBox.innerText =
+"Camera Permission Denied";
+
+}
+
+}
+
+function callUser(){
+
+const id =
+document
+.getElementById("peerId")
+.value
+.trim();
+
+if(!id)return;
+
+currentCall =
+peer.call(
+id,
+localStream
+);
+
+statusBox.innerText =
+"Calling...";
+
+currentCall.on(
+"stream",
+stream=>{
+
+document
+.getElementById(
+"remoteVideo"
+)
+.srcObject=stream;
+
+statusBox.innerText =
+"Connected";
+
+});
+
+}
+
+function copyID(){
+
+navigator.clipboard.writeText(
+myId
+);
+
+statusBox.innerText =
+"ID Copied";
+
+}
+
+function changeID(){
+
+localStorage.removeItem(
+"voicelink-id"
+);
+
+location.reload();
+
+}
+
+function toggleMute(){
+
+muted=!muted;
+
+localStream
+.getAudioTracks()
+.forEach(track=>{
+
+track.enabled=!muted;
+
+});
+
+}
+
+function toggleCamera(){
+
+cameraOn=!cameraOn;
+
+localStream
+.getVideoTracks()
+.forEach(track=>{
+
+track.enabled=cameraOn;
+
+});
+
+}
+
+function hangUp(){
+
+if(currentCall){
+
+currentCall.close();
+
+statusBox.innerText =
+"Call Ended";
+
+}
+
+}
+
+function saveContact(){
+
+const name =
+document
+.getElementById(
+"contactName"
+)
+.value
+.trim();
+
+const peerId =
+document
+.getElementById(
+"peerId"
+)
+.value
+.trim();
+
+if(!name||!peerId)
+return;
+
+const contacts =
+JSON.parse(
+localStorage.getItem(
+"contacts"
+) || "[]"
+);
+
+if(
+contacts.some(
+c=>c.peerId===peerId
+)
+){
+return;
+}
+
+contacts.push({
+name,
+peerId
+});
+
+localStorage.setItem(
+"contacts",
+JSON.stringify(
+contacts
+)
+);
+
+loadContacts();
+
+}
+
+function loadContacts(){
+
+const contacts =
+JSON.parse(
+localStorage.getItem(
+"contacts"
+)||"[]"
+);
+
+const container =
+document
+.getElementById(
+"contacts"
+);
+
+container.innerHTML="";
+
+contacts.forEach(
+contact=>{
+
+const div =
+document
+.createElement(
+"div"
+);
+
+div.className =
+"contact";
+
+div.innerHTML=
+
+"<strong>"
++contact.name+
+"</strong><br>"+
+
+contact.peerId+
+
+"<br><br>"+
+
+"<button onclick=\"document.getElementById('peerId').value='"+contact.peerId+"'\">Select</button> "+
+
+"<button onclick=\"deleteContact('"+contact.peerId+"')\">Delete</button>";
+
+container
+.appendChild(
+div
+);
+
+});
+
+}
+
+function deleteContact(id){
+
+let contacts =
+JSON.parse(
+localStorage.getItem(
+"contacts"
+)||"[]"
+);
+
+contacts =
+contacts.filter(
+c=>c.peerId!==id
+);
+
+localStorage.setItem(
+"contacts",
+JSON.stringify(
+contacts
+)
+);
+
+loadContacts();
+
+}
+
+loadContacts();
+init();
+
+</script>
+
+</body>
+</html>
